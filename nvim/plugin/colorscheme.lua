@@ -13,7 +13,8 @@ nightfox.setup {
   },
   groups = {
     all = {
-      EndOfBuffer = { fg = "bg4" }
+      EndOfBuffer = { fg = "bg4" },
+      CursorLine = { bg = "bg2" }
     }
   },
 }
