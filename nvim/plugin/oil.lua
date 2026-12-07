@@ -23,4 +23,25 @@ require('oil').setup({
   },
 })
 
+require('oil-git').setup {
+  show_file_highlights = true,
+  show_directory_highlights = true,
+  show_ignored_files = true,
+  show_ignored_directories = true,
+  symbol_position = 'eol',
+  show_branch = false,
+  highlights = {
+    OilGitAdded = { link = 'GitSignsAdd' },
+    OilGitModified = { link = 'GitSignsChange' },
+    OilGitModifiedStaged = { link = 'GitSignsAdd' },
+    OilGitModifiedUnstaged = { link = 'GitSignsChange' },
+    OilGitDeleted = { link = 'GitSignsDelete' },
+    OilGitRenamed = { link = 'DiagnosticInfo' },
+    OilGitCopied = { link = 'DiagnosticInfo' },
+    OilGitConflict = { link = 'DiagnosticError' },
+    OilGitUntracked = { link = 'DiagnosticHint' },
+    OilGitIgnored = { link = 'Comment' },
+  },
+}
+
 vim.keymap.set('n', '-', '<CMD>Oil<CR>', { desc = 'Open parent directory' })

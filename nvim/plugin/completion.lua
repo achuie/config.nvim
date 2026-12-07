@@ -3,178 +3,108 @@ if vim.g.did_load_completion_plugin then
 end
 vim.g.did_load_completion_plugin = true
 
-local cmp = require('cmp')
-local lspkind = require('lspkind')
-local luasnip = require('luasnip')
-
-local function has_words_before()
-  local unpack_ = unpack or table.unpack
-  local line, col = unpack_(vim.api.nvim_win_get_cursor(0))
-  return col ~= 0 and vim.api.nvim_buf_get_lines(0, line - 1, line, true)[1]:sub(col, col):match('%s') == nil
-end
-
----@param source string|table
-local function complete_with_source(source)
-  if type(source) == 'string' then
-    cmp.complete { config = { sources = { { name = source } } } }
-  elseif type(source) == 'table' then
-    cmp.complete { config = { sources = { source } } }
+local function show_source(source)
+  return function(cmp)
+    return cmp.show { providers = { source } }
   end
 end
 
-cmp.setup {
-  completion = {
-    completeopt = 'menu,menuone,noinsert,noselect',
-    -- autocomplete = false,
-  },
-  formatting = {
-    format = lspkind.cmp_format {
-      mode = 'symbol_text',
-      with_text = true,
-      maxwidth = 50, -- prevent the popup from showing more than provided characters (e.g 50 will not show more than 50 characters)
-      ellipsis_char = '...', -- when popup menu exceed maxwidth, the truncated part would show ellipsis_char instead (must define maxwidth first)
+local function toggle(cmp)
+  if cmp.is_visible() then
+    return cmp.cancel()
+  end
+  return cmp.show()
+end
 
-      menu = {
-        buffer = '[BUF]',
-        nvim_lsp = '[LSP]',
-        nvim_lsp_signature_help = '[LSP]',
-        nvim_lsp_document_symbol = '[LSP]',
-        nvim_lua = '[API]',
-        path = '[PATH]',
-        luasnip = '[SNIP]',
-      },
-    },
-  },
-  snippet = {
-    expand = function(args)
-      require('luasnip').lsp_expand(args.body) -- For `luasnip` users.
-    end,
-  },
-  mapping = {
-    ['<C-b>'] = cmp.mapping(function(_)
-      if cmp.visible() then
-        cmp.scroll_docs(-4)
+local function scroll_or_source(direction, source)
+  return function(cmp)
+    if cmp.is_visible() then
+      if direction < 0 then
+        cmp.scroll_documentation_up(4)
       else
-        complete_with_source('buffer')
+        cmp.scroll_documentation_down(4)
       end
-    end, { 'i', 'c', 's' }),
-    ['<C-f>'] = cmp.mapping(function(_)
-      if cmp.visible() then
-        cmp.scroll_docs(4)
-      else
-        complete_with_source('path')
-      end
-    end, { 'i', 'c', 's' }),
-    ['<C-n>'] = cmp.mapping(function(fallback)
-      if cmp.visible() then
-        cmp.select_next_item()
-      -- expand_or_jumpable(): Jump outside the snippet region
-      -- expand_or_locally_jumpable(): Only jump inside the snippet region
-      elseif luasnip.expand_or_locally_jumpable() then
-        luasnip.expand_or_jump()
-      elseif has_words_before() then
-        cmp.complete()
-      else
-        fallback()
-      end
-    end, { 'i', 'c', 's' }),
-    ['<C-p>'] = cmp.mapping(function(fallback)
-      if cmp.visible() then
-        cmp.select_prev_item()
-      elseif luasnip.jumpable(-1) then
-        luasnip.jump(-1)
-      else
-        fallback()
-      end
-    end, { 'i', 'c', 's' }),
-    -- toggle completion
-    ['<C-e>'] = cmp.mapping(function(_)
-      if cmp.visible() then
-        cmp.close()
-      else
-        cmp.complete()
-      end
-    end, { 'i', 'c', 's' }),
-    ['<C-CR>'] = cmp.mapping.confirm {
-      behavior = cmp.ConfirmBehavior.Replace,
-      select = true,
-    },
-    ['<Tab>'] = cmp.mapping(function(fallback)
-      if cmp.visible() then
-        cmp.select_next_item()
-      elseif luasnip.expand_or_locally_jumpable() then
-        luasnip.expand_or_jump()
-      else
-        fallback()
-      end
-    end, { 'i', 's' }),
-    ['<S-Tab>'] = cmp.mapping(function(fallback)
-      if cmp.visible() then
-        cmp.select_prev_item()
-      elseif luasnip.locally_jumpable(-1) then
-        luasnip.jump(-1)
-      else
-        fallback()
-      end
-    end, { 'i', 's' }),
-  },
-  sources = cmp.config.sources {
-    -- The insertion order influences the priority of the sources
-    { name = 'nvim_lsp', keyword_length = 3 },
-    { name = 'nvim_lsp_signature_help', keyword_length = 3 },
-    { name = 'buffer' },
-    { name = 'path' },
-  },
+      return true
+    end
+    return cmp.show { providers = { source } }
+  end
+end
+
+local function show_after_word(cmp)
+  local col = vim.api.nvim_win_get_cursor(0)[2]
+  if col > 0 and vim.api.nvim_get_current_line():sub(col, col):match('%S') then
+    return cmp.show()
+  end
+end
+
+require('blink.cmp').setup {
   enabled = function()
-    return vim.bo[0].buftype ~= 'prompt'
+    return vim.bo.buftype ~= 'prompt' and vim.b.completion ~= false
   end,
-  experimental = {
-    native_menu = false,
-    ghost_text = true,
+  keymap = {
+    preset = 'none',
+    ['<C-n>'] = { 'select_next', 'snippet_forward', show_after_word, 'fallback' },
+    ['<C-p>'] = { 'select_prev', 'snippet_backward', 'fallback' },
+    ['<Tab>'] = { 'select_next', 'snippet_forward', 'fallback' },
+    ['<S-Tab>'] = { 'select_prev', 'snippet_backward', 'fallback' },
+    ['<C-e>'] = { toggle },
+    ['<C-CR>'] = { 'select_and_accept', 'fallback' },
+    ['<C-b>'] = { scroll_or_source(-1, 'buffer') },
+    ['<C-f>'] = { scroll_or_source(1, 'path') },
+    ['<C-o>'] = { show_source('lsp') },
+  },
+  completion = {
+    keyword = { range = 'full' },
+    list = { selection = { preselect = false, auto_insert = true } },
+    menu = {
+      max_height = 20,
+      draw = { columns = { { 'kind_icon' }, { 'label', 'label_description', gap = 1 }, { 'source_name' } } },
+    },
+    documentation = { auto_show = true },
+    ghost_text = { enabled = true },
+  },
+  -- Native snippets are sufficient for LSP snippets; no separate snippet engine.
+  snippets = { preset = 'default' },
+  signature = { enabled = true },
+  fuzzy = { implementation = 'rust' },
+  sources = {
+    default = { 'lsp', 'path', 'buffer', 'snippets' },
+    providers = {
+      lsp = {
+        min_keyword_length = function(ctx)
+          local trigger = ctx.trigger.initial_kind
+          return (trigger == 'manual' or trigger == 'trigger_character') and 0 or 3
+        end,
+        fallbacks = {},
+      },
+      path = { fallbacks = {} },
+      history = { name = 'History', module = 'user.completion_history', score_offset = -5 },
+    },
+  },
+  cmdline = {
+    enabled = true,
+    keymap = {
+      preset = 'none',
+      ['<C-n>'] = { 'select_next', 'show', 'fallback' },
+      ['<C-p>'] = { 'select_prev', 'fallback' },
+      ['<Tab>'] = { 'show', 'select_next', 'fallback' },
+      ['<S-Tab>'] = { 'select_prev', 'fallback' },
+      ['<C-e>'] = { toggle },
+      ['<C-CR>'] = { 'select_and_accept', 'fallback' },
+      ['<C-b>'] = { scroll_or_source(-1, 'buffer') },
+      ['<C-f>'] = { scroll_or_source(1, 'path') },
+      ['<C-h>'] = { show_source('history') },
+      ['<C-c>'] = { show_source('cmdline'), 'fallback' },
+    },
+    sources = function()
+      if vim.fn.getcmdtype() == ':' then
+        return { 'cmdline', 'path', 'history' }
+      end
+      return { 'buffer', 'history' }
+    end,
+    completion = {
+      list = { selection = { preselect = false, auto_insert = true } },
+      menu = { auto_show = true },
+    },
   },
 }
-
-cmp.setup.filetype('lua', {
-  sources = cmp.config.sources {
-    { name = 'nvim_lua' },
-    { name = 'nvim_lsp', keyword_length = 3 },
-    { name = 'path' },
-  },
-})
-
--- Use buffer source for `/` and `?` (if you enabled `native_menu`, this won't work anymore).
-cmp.setup.cmdline({ '/', '?' }, {
-  mapping = cmp.mapping.preset.cmdline(),
-  sources = {
-    { name = 'cmdline_history' },
-    { name = 'buffer' },
-    { name = 'nvim_lsp_document_symbol', keyword_length = 3 },
-  },
-  view = {
-    entries = { name = 'wildmenu', separator = '|' },
-  },
-})
-
--- Use cmdline & path source for ':' (if you enabled `native_menu`, this won't work anymore).
-cmp.setup.cmdline(':', {
-  mapping = cmp.mapping.preset.cmdline(),
-  sources = cmp.config.sources {
-    { name = 'cmdline' },
-    { name = 'cmdline_history' },
-    { name = 'path' },
-  },
-})
-
-vim.keymap.set({ 'i', 'c', 's' }, '<C-n>', cmp.complete, { noremap = false, desc = '[cmp] complete' })
-vim.keymap.set({ 'i', 'c', 's' }, '<C-f>', function()
-  complete_with_source('path')
-end, { noremap = false, desc = '[cmp] path' })
-vim.keymap.set({ 'i', 'c', 's' }, '<C-o>', function()
-  complete_with_source('nvim_lsp')
-end, { noremap = false, desc = '[cmp] lsp' })
-vim.keymap.set({ 'c' }, '<C-h>', function()
-  complete_with_source('cmdline_history')
-end, { noremap = false, desc = '[cmp] cmdline history' })
-vim.keymap.set({ 'c' }, '<C-c>', function()
-  complete_with_source('cmdline')
-end, { noremap = false, desc = '[cmp] cmdline' })

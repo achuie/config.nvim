@@ -28,24 +28,23 @@ api.nvim_create_autocmd('TermOpen', {
 local keymap = vim.keymap
 
 local function preview_location_callback(_, result)
-  if result == nil or vim.tbl_isempty(result) then
+  if type(result) ~= 'table' or vim.tbl_isempty(result) then
     return nil
   end
-  local buf, _ = vim.lsp.util.preview_location(result[1])
+  local location = (result.uri or result.targetUri) and result or result[1]
+  local buf, _ = vim.lsp.util.preview_location(location)
   if buf then
     local cur_buf = vim.api.nvim_get_current_buf()
     vim.bo[buf].filetype = vim.bo[cur_buf].filetype
   end
 end
 
-local function peek_definition()
-  local params = vim.lsp.util.make_position_params()
-  return vim.lsp.buf_request(0, 'textDocument/definition', params, preview_location_callback)
-end
-
-local function peek_type_definition()
-  local params = vim.lsp.util.make_position_params()
-  return vim.lsp.buf_request(0, 'textDocument/typeDefinition', params, preview_location_callback)
+local function peek(method)
+  return function()
+    vim.lsp.buf_request(0, method, function(client)
+      return vim.lsp.util.make_position_params(0, client.offset_encoding)
+    end, preview_location_callback)
+  end
 end
 
 --- Don't create a comment string when hitting <Enter> on a comment line
@@ -61,10 +60,13 @@ vim.api.nvim_create_autocmd('LspAttach', {
   callback = function(ev)
     local bufnr = ev.buf
     local client = vim.lsp.get_client_by_id(ev.data.client_id)
+    if not client then
+      return
+    end
 
     -- Attach plugins
     local navic_ok, navic = pcall(require, 'nvim-navic')
-    if navic_ok and client.server_capabilities['documentSymbolProvider'] ~= nil then
+    if navic_ok and client:supports_method('textDocument/documentSymbol', bufnr) then
       navic.attach(client, bufnr)
       vim.g.did_navic_attach = true
     else
@@ -83,8 +85,8 @@ vim.api.nvim_create_autocmd('LspAttach', {
     keymap.set('n', 'gd', vim.lsp.buf.definition, desc('lsp [g]o to [d]efinition'))
     keymap.set('n', '<space>gt', vim.lsp.buf.type_definition, desc('lsp [g]o to [t]ype definition'))
     keymap.set('n', 'K', vim.lsp.buf.hover, desc('[lsp] hover'))
-    keymap.set('n', '<space>pd', peek_definition, desc('lsp [p]eek [d]efinition'))
-    keymap.set('n', '<space>pt', peek_type_definition, desc('lsp [p]eek [t]ype definition'))
+    keymap.set('n', '<space>pd', peek('textDocument/definition'), desc('lsp [p]eek [d]efinition'))
+    keymap.set('n', '<space>pt', peek('textDocument/typeDefinition'), desc('lsp [p]eek [t]ype definition'))
     keymap.set('n', 'gi', vim.lsp.buf.implementation, desc('lsp [g]o to [i]mplementation'))
     keymap.set('n', '<C-k>', vim.lsp.buf.signature_help, desc('[lsp] signature help'))
     keymap.set('n', '<space>wa', vim.lsp.buf.add_workspace_folder, desc('lsp add [w]orksp[a]ce folder'))
@@ -102,7 +104,7 @@ vim.api.nvim_create_autocmd('LspAttach', {
     keymap.set('n', '<space>f', function()
       vim.lsp.buf.format { async = true }
     end, desc('[lsp] [f]ormat buffer'))
-    if client and client.server_capabilities.inlayHintProvider then
+    if client:supports_method('textDocument/inlayHint', bufnr) then
       keymap.set('n', '<space>h', function()
         local current_setting = vim.lsp.inlay_hint.is_enabled { bufnr = bufnr }
         vim.lsp.inlay_hint.enable(not current_setting, { bufnr = bufnr })
@@ -110,9 +112,6 @@ vim.api.nvim_create_autocmd('LspAttach', {
     end
 
     -- Auto-refresh code lenses
-    if not client then
-      return
-    end
     local group = api.nvim_create_augroup(string.format('lsp-%s-%s', bufnr, client.id), {})
     if client.server_capabilities.codeLensProvider then
       vim.api.nvim_create_autocmd({ 'InsertLeave', 'BufWritePost', 'TextChanged' }, {

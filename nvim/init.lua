@@ -109,10 +109,6 @@ vim.cmd.filetype('plugin', 'indent', 'on')
 -- Allows filtering the quickfix list with :cfdo
 vim.cmd.packadd('cfilter')
 
--- let sqlite.lua (which some plugins depend on) know where to find sqlite
-vim.g.sqlite_clib_path = require('luv').os_getenv('LIBSQLITE')
-
-
 --[[ Keymaps ]]
 
 -- Remap for dealing with word wrap
@@ -293,38 +289,18 @@ vim.keymap.set('n', '<leader>e', function()
   vim.api.nvim_win_set_config(winid or 0, { focusable = true })
 end, { noremap = true, desc = 'Open floating diagnostic message' })
 vim.keymap.set('n', '<leader>q', vim.diagnostic.setloclist, { desc = 'Open diagnostics list' })
-vim.keymap.set('n', '[d', vim.diagnostic.goto_prev, { noremap = true, desc = 'previous [d]iagnostic' })
-vim.keymap.set('n', ']d', vim.diagnostic.goto_next, { noremap = true, desc = 'next [d]iagnostic' })
-vim.keymap.set('n', '[e', function()
-  vim.diagnostic.goto_prev {
-    severity = vim.diagnostic.severity.ERROR,
-  }
-end, { noremap = true, desc = 'previous [e]rror diagnostic' })
-vim.keymap.set('n', ']e', function()
-  vim.diagnostic.goto_next {
-    severity = vim.diagnostic.severity.ERROR,
-  }
-end, { noremap = true, desc = 'next [e]rror diagnostic' })
-vim.keymap.set('n', '[w', function()
-  vim.diagnostic.goto_prev {
-    severity = vim.diagnostic.severity.WARN,
-  }
-end, { noremap = true, desc = 'previous [w]arning diagnostic' })
-vim.keymap.set('n', ']w', function()
-  vim.diagnostic.goto_next {
-    severity = vim.diagnostic.severity.WARN,
-  }
-end, { noremap = true, desc = 'next [w]arning diagnostic' })
-vim.keymap.set('n', '[h', function()
-  vim.diagnostic.goto_prev {
-    severity = vim.diagnostic.severity.HINT,
-  }
-end, { noremap = true, desc = 'previous [h]int diagnostic' })
-vim.keymap.set('n', ']h', function()
-  vim.diagnostic.goto_next {
-    severity = vim.diagnostic.severity.HINT,
-  }
-end, { noremap = true, desc = 'next [h]int diagnostic' })
+for key, diagnostic in pairs {
+  d = { name = 'diagnostic' },
+  e = { name = 'error diagnostic', severity = vim.diagnostic.severity.ERROR },
+  w = { name = 'warning diagnostic', severity = vim.diagnostic.severity.WARN },
+  h = { name = 'hint diagnostic', severity = vim.diagnostic.severity.HINT },
+} do
+  for bracket, count in pairs { ['['] = -1, [']'] = 1 } do
+    vim.keymap.set('n', bracket .. key, function()
+      vim.diagnostic.jump { count = count * vim.v.count1, severity = diagnostic.severity, float = true }
+    end, { desc = (count < 0 and 'previous ' or 'next ') .. '[' .. key .. '] ' .. diagnostic.name })
+  end
+end
 
 
 --[[ Diagnostic messages ]]

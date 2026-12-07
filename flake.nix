@@ -6,12 +6,16 @@
     flake-utils.url = "github:numtide/flake-utils";
     gen-luarc.url = "github:mrcjkb/nix-gen-luarc-json";
 
-    # Add bleeding-edge plugins here.
-    # They can be updated with `nix flake update` (make sure to commit the generated flake.lock)
-    # wf-nvim = {
-    #   url = "github:Cassin01/wf.nvim";
-    #   flake = false;
-    # };
+    # Plugins not available in nixpkgs, or whose packaged source differs.
+    # Revisions are pinned in flake.lock; no plugins download code at runtime.
+    remark = {
+      url = "github:smnatale/remark.nvim";
+      flake = false;
+    };
+    oil-git = {
+      url = "github:malewicz1337/oil-git.nvim";
+      flake = false;
+    };
   };
 
   outputs = inputs @ {
@@ -57,6 +61,18 @@
           ln -Tfns $PWD/nvim ~/.config/nvim-dev
         '';
       };
+      smokeTest = name: package:
+        pkgs.runCommand "nvim-smoke-${name}" {} ''
+          export HOME="$TMPDIR/home"
+          export XDG_CONFIG_HOME="$HOME/.config"
+          export XDG_DATA_HOME="$HOME/.local/share"
+          export XDG_STATE_HOME="$HOME/.local/state"
+          export XDG_CACHE_HOME="$HOME/.cache"
+          export NVIM_SMOKE_VARIANT="${name}"
+          mkdir -p "$HOME"
+          ${package}/bin/nvim --headless -i NONE '+luafile ${./tests/smoke.lua}'
+          touch "$out"
+        '';
     in {
       packages = rec {
         default = nvim;
@@ -65,6 +81,10 @@
       };
       devShells = {
         default = shell;
+      };
+      checks = {
+        full = smokeTest "full" pkgs.nvim-pkg;
+        minimal = smokeTest "minimal" pkgs.nvim-min;
       };
     })
     // {

@@ -21,20 +21,20 @@ vim.schedule(function()
       -- Navigation
       map('n', ']g', function()
         if vim.wo.diff then
-          return ']g'
+          return ']c'
         end
         vim.schedule(function()
-          gs.next_hunk()
+          gs.nav_hunk('next')
         end)
         return '<Ignore>'
       end, { expr = true, desc = '[g]it next hunk' })
 
       map('n', '[g', function()
         if vim.wo.diff then
-          return '[g'
+          return '[c'
         end
         vim.schedule(function()
-          gs.prev_hunk()
+          gs.nav_hunk('prev')
         end)
         return '<Ignore>'
       end, { expr = true, desc = '[g]it previous hunk' })
@@ -58,7 +58,7 @@ vim.schedule(function()
       map('n', '<leader>hD', function()
         gs.diffthis('~')
       end, { desc = 'git [h] [D]iff ~' })
-      map('n', '<leader>td', gs.toggle_deleted, { desc = 'git [t]oggle [d]eleted' })
+      map('n', '<leader>td', gs.preview_hunk_inline, { desc = 'git [t]oggle inline [d]eleted preview' })
       -- Text object
       map({ 'o', 'x' }, 'ih', ':<C-U>Gitsigns select_hunk<CR>', { desc = 'git stage buffer' })
     end,

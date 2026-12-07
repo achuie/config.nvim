@@ -90,5 +90,5 @@ require('lualine').setup {
   --     },
   --   },
   -- },
-  extensions = { 'fugitive', 'fzf', 'toggleterm', 'quickfix' },
+  extensions = { 'quickfix' },
 }

@@ -36,6 +36,26 @@
 
 ![](https://github.com/nix-community/kickstart-nix.nvim/assets/12857160/84faa268-82de-4401-acf3-efddc26dd58a)
 
+## This configuration
+
+I swapped in Blink and Snacks where appropriate, and added Oil, plus my *traditional* configuration
+ported from Vim to which I'm accustomed.
+
+### Validation
+
+Build both variants with `nix build path:.#nvim path:.#nvim-min`;
+`nix flake check path:.` runs the smoke tests for both variants.
+The `path:.` form includes newly created files before they are Git-tracked.
+From the repository root,
+run the smoke test against either built editor:
+
+```sh
+nix run path:.#nvim -- --headless -i NONE '+luafile tests/smoke.lua'
+nix run path:.#nvim-min -- --headless -i NONE '+luafile tests/smoke.lua'
+```
+
+Tests use a disposable repository under `/tmp/nvim-tests` instead of posting to GitHub.
+
 ## :grey_question: Why kickstart-nix.nvim
 
 If Nix and Neovim have one thing in common,
